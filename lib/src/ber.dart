@@ -1,39 +1,39 @@
-/// A minimal BER/DER codec, just sufficient to encode/decode the small
-/// subset of ASN.1 structures used by `ESSSecurityLabel` (RFC 2634 / X.841)
-/// and `Clearance` (RFC 5912), together with the ACP-145(A) NATO category
-/// encodings (`PermissiveTag`, `RestrictiveTag`, `EnumeratedTag`,
-/// `InformativeTag`).
+/// A thin BER/DER helper layer built on top of the `asn1lib` package.
 ///
-/// This is a hand-written replacement for the ASN.1-compiler-generated C
-/// structures used by the original C++ implementation (`asn1c`); it is not
-/// a general-purpose ASN.1 library.
+/// `asn1lib` provides general-purpose ASN.1 BER encode/decode primitives
+/// (`ASN1Object`, `ASN1Sequence`, `ASN1Set`, `ASN1Integer`,
+/// `ASN1ObjectIdentifier`, `ASN1BitString`, ...), including proper support
+/// for multi-byte tags and context-specific/application/private tagging
+/// classes. This file adds only the handful of small conveniences needed
+/// to encode/decode the IMPLICIT/EXPLICIT tagged structures used by
+/// `ESSSecurityLabel` (RFC 2634 / X.841), `Clearance` (RFC 5912), and the
+/// ACP-145(A)/MISSI/SSLPrivilege category encodings, replacing the
+/// hand-rolled TLV codec that used to live here.
 library;
 
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:asn1lib/asn1lib.dart';
+
+export 'package:asn1lib/asn1lib.dart';
+
 /// Universal BER/DER tag numbers used here.
 abstract final class BerTag {
-  static const int integer = 0x02;
-  static const int bitString = 0x03;
-  static const int oid = 0x06;
-  static const int utf8String = 0x0C;
-  static const int printableString = 0x13;
-  static const int sequence = 0x30; // constructed
-  static const int set = 0x31; // constructed
+  static const int integer = INTEGER_TYPE;
+  static const int bitString = BIT_STRING_TYPE;
+  static const int oid = OBJECT_IDENTIFIER;
+  static const int utf8String = UTF8_STRING_TYPE;
+  static const int printableString = PRINTABLE_STRING_TYPE;
+  static const int sequence = CONSTRUCTED_SEQUENCE_TYPE;
+  static const int set = CONSTRUCTED_SET_TYPE;
 }
 
-/// A single decoded BER TLV (tag/length/value) triple.
-class BerValue {
-  final int tag;
-  final Uint8List content;
-
-  const BerValue(this.tag, this.content);
-
-  bool get constructed => tag & 0x20 != 0;
-}
-
-/// A forward-only reader over a byte buffer, yielding [BerValue]s.
+/// A forward-only reader over a byte buffer, yielding top-level
+/// [ASN1Object]s (constructed values are recursively parsed by `asn1lib`,
+/// so `.elements` gives access to their children regardless of whether
+/// the concrete tag is a universal SEQUENCE/SET or a context-specific
+/// IMPLICIT/EXPLICIT tag).
 class BerReader {
   final Uint8List _data;
   int _pos;
@@ -46,39 +46,20 @@ class BerReader {
 
   bool get hasMore => _pos < _end;
 
-  BerValue readValue() {
+  ASN1Object readValue() {
     if (_pos >= _end) {
-      throw const FormatException('Unexpected end of BER data');
+      throw ASN1Exception('Unexpected end of BER data');
     }
-    final tag = _data[_pos++];
-    if ((tag & 0x1f) == 0x1f) {
-      throw const FormatException('Multi-byte tags are not supported');
-    }
-    if (_pos >= _end) throw const FormatException('Truncated BER length');
-    var length = _data[_pos++];
-    if (length & 0x80 != 0) {
-      final nBytes = length & 0x7f;
-      if (nBytes == 0) {
-        throw const FormatException('Indefinite length not supported');
-      }
-      length = 0;
-      for (var i = 0; i < nBytes; i++) {
-        if (_pos >= _end) throw const FormatException('Truncated BER length');
-        length = (length << 8) | _data[_pos++];
-      }
-    }
-    if (_pos + length > _end) {
-      throw const FormatException('BER value overruns buffer');
-    }
-    final content = Uint8List.view(
-        _data.buffer, _data.offsetInBytes + _pos, length);
-    _pos += length;
-    return BerValue(tag, content);
+    final view =
+        Uint8List.view(_data.buffer, _data.offsetInBytes + _pos, _end - _pos);
+    final obj = berReadTagged(view);
+    _pos += obj.totalEncodedByteLength;
+    return obj;
   }
 
   /// Reads all remaining top-level values in this reader's range.
-  List<BerValue> readAll() {
-    final result = <BerValue>[];
+  List<ASN1Object> readAll() {
+    final result = <ASN1Object>[];
     while (hasMore) {
       result.add(readValue());
     }
@@ -86,108 +67,84 @@ class BerReader {
   }
 }
 
-/// A simple, append-only BER/DER writer.
+/// Reads a single BER/DER TLV starting at the beginning of [bytes],
+/// recursing into constructed values regardless of their tag class so
+/// that context-specific IMPLICIT/EXPLICIT tagged SEQUENCE/SET-shaped
+/// values (e.g. `[1] EXPLICIT ANY`) are just as usable as universal ones.
+ASN1Object berReadTagged(Uint8List bytes) {
+  final tag = bytes[0];
+  if (!isConstructed(tag)) {
+    return ASN1Object.fromBytes(bytes);
+  }
+  // A universal SET tag must go through `ASN1Set`, since `ASN1Sequence`
+  // rejects any universal-class tag that isn't itself a SEQUENCE. Every
+  // other constructed tag (universal SEQUENCE, or any context-specific
+  // IMPLICIT/EXPLICIT tag) is happily parsed as a generic "SEQUENCE-shaped"
+  // value by `ASN1Sequence`, regardless of its true semantic type.
+  if (isSet(tag)) {
+    return ASN1Set.fromBytes(bytes);
+  }
+  return ASN1Sequence.fromBytes(bytes);
+}
+
+/// Returns the children of a constructed BER/DER value [obj], regardless
+/// of whether it is a universal SEQUENCE, a universal SET, or a
+/// context-specific constructed (IMPLICIT/EXPLICIT tagged) value.
+List<ASN1Object> berChildren(ASN1Object obj) {
+  if (obj is ASN1Sequence) return obj.elements;
+  if (obj is ASN1Set) return obj.elements.toList();
+  return const [];
+}
+
+/// A small append-only builder for concatenating complete, already-known
+/// BER/DER TLVs, e.g. when composing the top-level fields of a `Label` or
+/// `Clearance`. Each [writeTlv] call is encoded via [ASN1Object.preEncoded]
+/// so tag/length framing is always produced by `asn1lib`.
 class BerWriter {
   final BytesBuilder _out = BytesBuilder();
 
   /// Writes a complete TLV for [tag] with the given raw [content].
   void writeTlv(int tag, List<int> content) {
-    _out.addByte(tag);
-    _writeLength(content.length);
-    _out.add(content);
-  }
-
-  void _writeLength(int length) {
-    if (length < 0x80) {
-      _out.addByte(length);
-      return;
-    }
-    final bytes = <int>[];
-    var l = length;
-    while (l > 0) {
-      bytes.insert(0, l & 0xff);
-      l >>= 8;
-    }
-    _out.addByte(0x80 | bytes.length);
-    _out.add(bytes);
+    _out.add(
+        ASN1Object.preEncoded(tag, Uint8List.fromList(content)).encodedBytes);
   }
 
   Uint8List toBytes() => _out.toBytes();
 }
 
-/// Decodes a BER INTEGER's content bytes (two's-complement, big-endian) to
-/// a Dart [int]. LACVs and classification values are always non-negative
-/// in practice.
-int berDecodeInteger(Uint8List content) {
-  if (content.isEmpty) return 0;
-  var value = content[0] & 0x80 != 0 ? -1 : 0;
-  for (final byte in content) {
-    value = (value << 8) | byte;
-  }
-  return value;
-}
+/// Decodes a BER INTEGER's content bytes to a Dart [int].
+int berDecodeInteger(Uint8List content) =>
+    content.isEmpty ? 0 : ASN1Integer.decodeInt(content);
 
-/// Encodes [value] (assumed non-negative) as a minimal-length BER INTEGER
-/// content.
-Uint8List berEncodeInteger(int value) {
-  if (value == 0) return Uint8List.fromList([0]);
-  final bytes = <int>[];
-  var v = value;
-  while (v > 0) {
-    bytes.insert(0, v & 0xff);
-    v >>= 8;
-  }
-  if (bytes[0] & 0x80 != 0) {
-    bytes.insert(0, 0);
-  }
-  return Uint8List.fromList(bytes);
-}
+/// Encodes [value] as a minimal-length BER INTEGER content.
+Uint8List berEncodeInteger(int value) => ASN1Integer.encodeInt(value);
 
 /// Decodes a BER-encoded OBJECT IDENTIFIER's content bytes to its dotted
 /// decimal string representation.
 String berDecodeOid(Uint8List content) {
   if (content.isEmpty) return '';
-  final parts = <int>[];
-  final first = content[0];
-  parts.add(first ~/ 40);
-  parts.add(first % 40);
-  var value = 0;
-  for (var i = 1; i < content.length; i++) {
-    final b = content[i];
-    value = (value << 7) | (b & 0x7f);
-    if (b & 0x80 == 0) {
-      parts.add(value);
-      value = 0;
-    }
-  }
-  return parts.join('.');
+  final lenBytes = ASN1Object.encodeLength(content.length);
+  final header = Uint8List(1 + lenBytes.length + content.length);
+  header[0] = BerTag.oid;
+  header.setRange(1, 1 + lenBytes.length, lenBytes);
+  header.setRange(1 + lenBytes.length, header.length, content);
+  return ASN1ObjectIdentifier.fromBytes(header).identifier!;
 }
 
 /// Encodes a dotted decimal OID string to BER content bytes.
-Uint8List berEncodeOid(String oid) {
-  final parts = oid.split('.').map(int.parse).toList();
-  final out = <int>[parts[0] * 40 + parts[1]];
-  for (var i = 2; i < parts.length; i++) {
-    var v = parts[i];
-    final chunk = <int>[v & 0x7f];
-    v >>= 7;
-    while (v > 0) {
-      chunk.insert(0, (v & 0x7f) | 0x80);
-      v >>= 7;
-    }
-    out.addAll(chunk);
-  }
-  return Uint8List.fromList(out);
-}
+Uint8List berEncodeOid(String oid) =>
+    ASN1ObjectIdentifier.fromComponentString(oid).contentBytes();
 
 /// Decodes a BER BIT STRING's content bytes to the set of bit indices (0 =
 /// most-significant bit of the first byte) that are set.
 Set<int> berDecodeBitStringBits(Uint8List content) {
   if (content.isEmpty) return {};
+  final unusedBits = content[0];
   final bits = <int>{};
   for (var byteIdx = 1; byteIdx < content.length; byteIdx++) {
     final b = content[byteIdx];
-    for (var bit = 0; bit < 8; bit++) {
+    final bitsInByte = (byteIdx == content.length - 1) ? 8 - unusedBits : 8;
+    for (var bit = 0; bit < bitsInByte; bit++) {
       if (b & (1 << (7 - bit)) != 0) {
         bits.add((byteIdx - 1) * 8 + bit);
       }
@@ -201,12 +158,14 @@ Uint8List berEncodeBitStringBits(Iterable<int> bits) {
   if (bits.isEmpty) return Uint8List.fromList([0]);
   final maxBit = bits.reduce((a, b) => a > b ? a : b);
   final nBytes = (maxBit ~/ 8) + 1;
-  final buf = Uint8List(nBytes + 1);
+  final stringValue = List<int>.filled(nBytes, 0);
   for (final bit in bits) {
-    buf[1 + bit ~/ 8] |= 1 << (7 - (bit % 8));
+    stringValue[bit ~/ 8] |= 1 << (7 - (bit % 8));
   }
-  buf[0] = (nBytes * 8) - (maxBit + 1);
-  return buf;
+  final unusedBits = (nBytes * 8) - (maxBit + 1);
+  final obj = ASN1BitString(stringValue, unusedbits: unusedBits);
+  obj.encodedBytes; // force encoding
+  return obj.valueBytes();
 }
 
 /// Decodes a UTF-8/PrintableString content as a Dart string.

@@ -48,12 +48,14 @@ void main() {
   been dropped: Dart's garbage collector handles such cycles natively, so
   `Category` objects are used directly wherever `CategoryRef` was used in
   C++.
-* The BER/DER codec (`lib/src/ber.dart`, `lib/src/nato_categories.dart`) is
-  a small, hand-written encoder/decoder for exactly the ASN.1 structures
-  this library needs (`ESSSecurityLabel`, `Clearance`, and the ACP-145(A)
-  "NATO" category syntax), rather than a general-purpose ASN.1 library or
-  generated code. Only the NATO category syntax is implemented; the MISSI
-  and SSLPrivilege syntaxes from the C++ library are not supported.
+* The BER/DER codec (`lib/src/ber.dart`) is a thin layer of conveniences
+  built on top of the [`asn1lib`](https://pub.dev/packages/asn1lib)
+  general-purpose ASN.1 package, rather than the ASN.1-compiler-generated
+  code the C++ library uses. `lib/src/nato_categories.dart` implements the
+  ACP-145(A) "NATO" (default), MISSI, and SSLPrivilege category syntaxes on
+  top of it; as in the C++ library, MISSI is only used for `Label`
+  categories (selected via a SPIF's `rbacId`) and SSLPrivilege only for
+  `Clearance` categories (selected via `privilegeId`).
 
 ## Testing
 

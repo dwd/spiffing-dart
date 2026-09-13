@@ -96,18 +96,18 @@ class Clearance {
     if (seq.tag != BerTag.sequence) {
       throw const ClearanceError('Failed to parse BER/DER encoded clearance');
     }
-    final reader = BerReader(seq.content);
+    final reader = BerReader(seq.valueBytes());
     String? policyOid;
     Set<int>? classBits;
-    BerValue? categoriesValue;
+    ASN1Object? categoriesValue;
     while (reader.hasMore) {
       final v = reader.readValue();
       switch (v.tag) {
         case BerTag.oid:
-          policyOid ??= berDecodeOid(v.content);
+          policyOid ??= berDecodeOid(v.valueBytes());
           break;
         case BerTag.bitString:
-          classBits = berDecodeBitStringBits(v.content);
+          classBits = berDecodeBitStringBits(v.valueBytes());
           break;
         case BerTag.set:
           categoriesValue = v;
@@ -121,7 +121,8 @@ class Clearance {
     policyId = policyOid;
     _policy = Site.site.spif(policyId);
     if (categoriesValue != null) {
-      decodeNatoCategories(categoriesValue.content, _policy!, addCategory);
+      decodeNatoCategories(categoriesValue.valueBytes(), _policy!, addCategory,
+          allowSslp: true);
     }
   }
 
@@ -210,8 +211,8 @@ class Clearance {
     if (classList != null) {
       for (final securityClassification
           in classList.findElements('Classification')) {
-        final classn =
-            _policy!.classificationLookupByName(securityClassification.innerText);
+        final classn = _policy!
+            .classificationLookupByName(securityClassification.innerText);
         _classList.add(classn.lacv);
       }
     }
@@ -304,10 +305,12 @@ class Clearance {
     builder.element('ConfidentialityClearance', attributes: {
       'xmlns': 'urn:nato:stanag:4774:confidentialityclearance:1:0',
     }, nest: () {
-      builder.element('PolicyIdentifier', attributes: {
-        'xmlns': slab,
-        'URI': 'urn:oid:$policyId',
-      }, nest: policy.name);
+      builder.element('PolicyIdentifier',
+          attributes: {
+            'xmlns': slab,
+            'URI': 'urn:oid:$policyId',
+          },
+          nest: policy.name);
       builder.element('ClassificationList', nest: () {
         for (final lacv in _classList) {
           final cls = policy.classificationLookup(lacv);
@@ -355,11 +358,10 @@ class Clearance {
     content.writeTlv(BerTag.oid, berEncodeOid(policyId));
     content.writeTlv(BerTag.bitString, berEncodeBitStringBits(_classList));
     if (_cats.isNotEmpty) {
-      if (policy.privilegeId == OID.NATO) {
-        content.writeTlv(BerTag.set, encodeNatoCategories(_cats));
+      if (policy.privilegeId == OID.SSLPrivilege) {
+        content.writeTlv(BerTag.set, encodeSslpCategories(_cats));
       } else {
-        throw UnsupportedError(
-            'Only the NATO category syntax is supported for BER encoding');
+        content.writeTlv(BerTag.set, encodeNatoCategories(_cats));
       }
     }
     final outer = BerWriter();

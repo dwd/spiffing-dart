@@ -97,18 +97,18 @@ class Label {
     if (set.tag != BerTag.set) {
       throw const LabelError('Failed to parse BER/DER encoded label');
     }
-    final reader = BerReader(set.content);
+    final reader = BerReader(set.valueBytes());
     String? policyOid;
     int? classLacv;
-    BerValue? categoriesValue;
+    ASN1Object? categoriesValue;
     while (reader.hasMore) {
       final v = reader.readValue();
       switch (v.tag) {
         case BerTag.oid:
-          policyOid = berDecodeOid(v.content);
+          policyOid = berDecodeOid(v.valueBytes());
           break;
         case BerTag.integer:
-          classLacv = berDecodeInteger(v.content);
+          classLacv = berDecodeInteger(v.valueBytes());
           break;
         case BerTag.set:
           categoriesValue = v;
@@ -130,7 +130,8 @@ class Label {
       _class = _policy!.classificationLookup(classLacv);
     }
     if (categoriesValue != null) {
-      decodeNatoCategories(categoriesValue.content, _policy!, addCategory);
+      decodeNatoCategories(categoriesValue.valueBytes(), _policy!, addCategory,
+          allowMissi: true);
     }
   }
 
@@ -140,7 +141,8 @@ class Label {
     final xmlns = root.getAttribute('xmlns');
     if (xmlns == 'http://surevine.com/xmlns/spiffy') {
       _parseXmlDebug(label);
-    } else if (xmlns == 'urn:nato:stanag:4774:confidentialitymetadatalabel:1:0') {
+    } else if (xmlns ==
+        'urn:nato:stanag:4774:confidentialitymetadatalabel:1:0') {
       _parseXmlNato(label);
     } else {
       throw const LabelError('Namespace not found');
@@ -222,8 +224,8 @@ class Label {
     }
     final securityClassification = info.getElement('Classification');
     if (securityClassification != null) {
-      _class = _policy!
-          .classificationLookupByName(securityClassification.innerText);
+      _class =
+          _policy!.classificationLookupByName(securityClassification.innerText);
     }
     for (final tag in info.findElements('Category')) {
       final typeAttr = tag.getAttribute('Type');
@@ -361,11 +363,10 @@ class Label {
     writer.writeTlv(BerTag.integer, berEncodeInteger(classification.lacv));
     writer.writeTlv(BerTag.oid, berEncodeOid(policyId));
     if (_cats.isNotEmpty) {
-      if (policy.rbacId == OID.NATO) {
-        writer.writeTlv(BerTag.set, encodeNatoCategories(_cats));
+      if (policy.rbacId == OID.MISSI) {
+        writer.writeTlv(BerTag.set, encodeMissiCategories(_cats));
       } else {
-        throw UnsupportedError(
-            'Only the NATO category syntax is supported for BER encoding');
+        writer.writeTlv(BerTag.set, encodeNatoCategories(_cats));
       }
     }
     final content = writer.toBytes();
