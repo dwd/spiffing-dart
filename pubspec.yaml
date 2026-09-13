@@ -1,0 +1,18 @@
+name: spiffing
+description: >
+  A fully policy-driven SPIF/Label/Clearance handling library, ported from
+  the C++ "spiffing" library. Generates Display Markings for Labels (and
+  Clearances), performs Access Control Decisions, and validates labels
+  according to a Security Policy Information File (SPIF).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.4.0
+
+dependencies:
+  xml: ^6.5.0
+
+dev_dependencies:
+  test: ^1.25.0
+  lints: ^4.0.0

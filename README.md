@@ -1,0 +1,72 @@
+# spiffing
+
+A pure-Dart, fully policy-driven library for handling security Labels and
+Clearances defined by a SPIF (Security Policy Information File). This is a
+port of the C++ [`spiffing`](https://github.com/dwd/spiffing) library, and
+works both natively (Dart VM/AOT) and on the web (no `dart:io`, `dart:ffi`
+or other VM-only APIs are used by the library itself).
+
+## What it does
+
+Given a parsed `Spif` (a SPIF policy document), this library can:
+
+* parse and validate security `Label`s and `Clearance`s, in:
+  * BER/DER (`Format.ber`),
+  * a simple debug XML format (`Format.xml`), and
+  * the ADatP-4774/4778 NATO confidentiality metadata XML formats
+    (`Format.nato`);
+* generate human-readable display markings for a `Label` or `Clearance`;
+* perform Access Control Decision Function (ACDF) checks between a `Label`
+  and a `Clearance`;
+* translate ("encrypt") a `Label` into an equivalent `Label` under a
+  different (but related) policy.
+
+## Usage
+
+```dart
+import 'dart:io';
+import 'package:spiffing/spiffing.dart';
+
+void main() {
+  final site = Site();
+  final policy = site.load(File('my-policy-spif.xml').readAsStringSync());
+
+  final label = Label.parse(
+      File('some-label.xml').readAsStringSync(), Format.any);
+
+  print(policy.displayMarking(label));
+}
+```
+
+## Design notes / differences from the C++ library
+
+* LACVs (`Lacv`) are represented as plain Dart `int`s rather than the raw
+  bytes of a DER-encoded `INTEGER`; this is simpler and behaves
+  identically for the comparisons/lookups the library needs.
+* The C++ `CategoryRef` (a `weak_ptr<Category>` wrapper used purely to
+  avoid reference-counting cycles between `Tag`/`TagSet`/`Category`) has
+  been dropped: Dart's garbage collector handles such cycles natively, so
+  `Category` objects are used directly wherever `CategoryRef` was used in
+  C++.
+* The BER/DER codec (`lib/src/ber.dart`, `lib/src/nato_categories.dart`) is
+  a small, hand-written encoder/decoder for exactly the ASN.1 structures
+  this library needs (`ESSSecurityLabel`, `Clearance`, and the ACP-145(A)
+  "NATO" category syntax), rather than a general-purpose ASN.1 library or
+  generated code. Only the NATO category syntax is implemented; the MISSI
+  and SSLPrivilege syntaxes from the C++ library are not supported.
+
+## Testing
+
+Following the original C++ project, the bulk of the test suite is driven
+by a shared, declarative test corpus (`test-data/tests.xml`, plus the SPIF
+and Label/Clearance fixture files alongside it) - see
+`test/tests_xml_test.dart`. This keeps the two implementations' test
+coverage in sync and easy to compare.
+
+`test/spiffing_test.dart` adds more traditional, hand-written Dart unit
+tests on top of that, covering things like BER round-tripping that aren't
+exercised by the shared corpus.
+
+```sh
+dart test
+```
