@@ -1,6 +1,7 @@
 import 'categorydata.dart';
 import 'categorygroup.dart';
 import 'classification.dart';
+import 'constants.dart';
 import 'equivcat.dart';
 import 'exceptions.dart';
 import 'label.dart';
@@ -35,6 +36,17 @@ class Category implements Comparable<Category> {
   Category(this.tag, this.name, this.lacv, this.ordinal);
 
   bool get hasMarkings => markings != null;
+
+  /// Returns the best display phrase for this category in [langTag],
+  /// falling back to [name] if there is no marking (or no matching phrase).
+  String displayName([String langTag = '']) {
+    final m = markings?.marking(langTag);
+    if (m != null) {
+      final phrase = m.phrase(MarkingCode.pageBottom, name);
+      if (phrase.isNotEmpty) return phrase;
+    }
+    return name;
+  }
 
   void excludedClassification(Classification c) {
     if (!_excludedClasses.add(c.lacv)) {

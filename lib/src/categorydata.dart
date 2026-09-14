@@ -25,6 +25,9 @@ class CategoryData {
   CategoryData.single(this._tagSetRef, this._tagType, this._lacv)
       : _all = false;
 
+  /// The categories referenced by this rule (empty until [compile] has run).
+  Set<Category> get categories => _cats;
+
   bool matches(Label l) {
     for (final c in _cats) {
       if (l.hasCategory(c)) return true;

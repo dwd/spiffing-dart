@@ -10,6 +10,9 @@ class Markings {
     _byLangTag[m.langTag] = m;
   }
 
+  /// All language tags for which a [Marking] has been registered.
+  Set<String> get locales => _byLangTag.keys.toSet();
+
   /// Looks up the best matching [Marking] for [langTag].
   ///
   /// Falls through: exact tag -> primary language subtag (before `-`/`_`)

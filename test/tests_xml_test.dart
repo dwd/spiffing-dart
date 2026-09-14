@@ -44,11 +44,13 @@ void _runTestStep(XmlElement testEl) {
       final result = label.policy.valid(label);
       final expected = validAttr.startsWith('t');
       expect(result, expected,
-          reason: 'Validity failure: Expected ${expected ? "VALID" : "NOT valid"}');
+          reason:
+              'Validity failure: Expected ${expected ? "VALID" : "NOT valid"}');
     }
     final labelMarkingAttr = testEl.getAttribute('label-marking');
     if (labelMarkingAttr != null) {
-      final marking = label.policy.displayMarking(label, langTag: langTag ?? '');
+      final marking =
+          label.policy.displayMarking(label, langTag: langTag ?? '');
       expect(marking, labelMarkingAttr);
     }
     final encryptAttr = testEl.getAttribute('encrypt');
@@ -57,7 +59,8 @@ void _runTestStep(XmlElement testEl) {
     }
     final encryptMarkingAttr = testEl.getAttribute('encrypt-marking');
     if (encryptMarkingAttr != null) {
-      final marking = label.policy.displayMarking(label, langTag: langTag ?? '');
+      final marking =
+          label.policy.displayMarking(label, langTag: langTag ?? '');
       expect(marking, encryptMarkingAttr);
     }
     final clearanceFile = testEl.getAttribute('clearance');
@@ -77,7 +80,8 @@ void _runTestStep(XmlElement testEl) {
 
   if (expectedException != null) {
     test('$labelFile (expects exception)', () {
-      expect(body, throwsA(predicate((e) => e.toString() == expectedException)));
+      expect(
+          body, throwsA(predicate((e) => e.toString() == expectedException)));
     });
   } else {
     test(labelFile, body);
@@ -110,7 +114,8 @@ void main() {
           }
 
           if (expectedException != null) {
-            expect(body, throwsA(predicate((e) => e.toString() == expectedException)));
+            expect(body,
+                throwsA(predicate((e) => e.toString() == expectedException)));
           } else {
             body();
           }

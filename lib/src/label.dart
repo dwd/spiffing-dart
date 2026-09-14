@@ -41,6 +41,16 @@ class Label {
     return label;
   }
 
+  /// Builds a new, empty [Label] for [policy], defaulting to its
+  /// least-senior classification (see [Spif.defaultClassification]).
+  factory Label.forPolicy(Spif policy) {
+    final label = Label._();
+    label._policy = policy;
+    label.policyId = policy.policyId;
+    label._class = policy.defaultClassification();
+    return label;
+  }
+
   Classification get classification => _class!;
 
   Set<Category> get categories => _cats;
@@ -51,6 +61,69 @@ class Label {
 
   void addCategory(Category cat) {
     _cats.add(cat);
+  }
+
+  void removeCategory(Category cat) {
+    _cats.remove(cat);
+  }
+
+  /// Whether this label currently satisfies its policy's validity rules.
+  bool valid() => _policy != null && _policy!.valid(this);
+
+  /// Whether switching this label's classification to [cls] (without any
+  /// other changes) would keep it valid.
+  bool canSetClassification(Classification cls) {
+    if (_policy == null) return false;
+    final candidate = _clone()..setClassification(cls);
+    return _policy!.valid(candidate);
+  }
+
+  /// Whether adding [cat] to this label (without any other changes) would
+  /// keep it valid.
+  bool canAddCategory(Category cat) {
+    if (_policy == null) return false;
+    final candidate = _clone()..addCategory(cat);
+    return _policy!.valid(candidate);
+  }
+
+  /// All categories required by [cls]'s required-category rules.
+  Set<Category> requiredCategoriesFor(Classification cls) =>
+      cls.requiredCategories();
+
+  /// The subset of [requiredCategoriesFor] that this label is currently
+  /// missing.
+  Set<Category> missingCategoriesFor(Classification cls) {
+    final missing = <Category>{};
+    for (final req in cls.requiredCategories()) {
+      if (!hasCategory(req)) missing.add(req);
+    }
+    return missing;
+  }
+
+  /// Sets this label's classification to [cls].
+  void setClassification(Classification cls) {
+    setClassificationByLacv(cls.lacv);
+  }
+
+  /// Sets this label's classification to the classification with the given
+  /// [lacv], as looked up in this label's policy.
+  void setClassificationByLacv(int lacv) {
+    if (_policy == null) {
+      throw const LabelError('No policy associated with label');
+    }
+    _class = _policy!.classificationLookup(lacv);
+  }
+
+  /// Returns a shallow copy of this label, used internally to evaluate
+  /// hypothetical ("would this stay valid if...") changes without mutating
+  /// the original.
+  Label _clone() {
+    final copy = Label._();
+    copy._policy = _policy;
+    copy.policyId = policyId;
+    copy._class = _class;
+    copy._cats.addAll(_cats);
+    return copy;
   }
 
   void _doParse(String label, Format fmt) {

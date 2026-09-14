@@ -54,6 +54,20 @@ class TagSet {
 
   bool get hasMarkings => markings != null;
 
+  /// Returns the best display phrase for this tag set in [langTag], falling
+  /// back to [name] if there is no marking (or no matching phrase).
+  String displayName([String langTag = '']) {
+    final m = markings?.marking(langTag);
+    if (m != null) {
+      final phrase = m.phrase(MarkingCode.pageBottom, name);
+      if (phrase.isNotEmpty) return phrase;
+    }
+    return name;
+  }
+
+  /// All tags defined within this tag set, in insertion order.
+  List<Tag> tags() => _tags.values.toList();
+
   void addTag(Tag t) {
     _tags[t.name] = t;
   }

@@ -1,3 +1,4 @@
+import 'category.dart';
 import 'categorydata.dart';
 import 'constants.dart';
 import 'label.dart';
@@ -16,6 +17,15 @@ class CategoryGroup {
 
   void addCategoryData(CategoryData cd) {
     _categoryData.add(cd);
+  }
+
+  /// All categories referenced by this group's [CategoryData] rules.
+  Set<Category> categories() {
+    final cats = <Category>{};
+    for (final cd in _categoryData) {
+      cats.addAll(cd.categories);
+    }
+    return cats;
   }
 
   bool matches(Label l) {

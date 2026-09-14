@@ -1,4 +1,6 @@
+import 'category.dart';
 import 'categorygroup.dart';
+import 'constants.dart';
 import 'equivclass.dart';
 import 'exceptions.dart';
 import 'label.dart';
@@ -22,10 +24,23 @@ class Classification {
   final Map<String, EquivClassification> _equivEncrypt = {};
   final Map<String, EquivClassification> _equivDecrypt = {};
 
-  Classification(this.lacv, this.name, this.hierarchy,
-      {this.obsolete = false});
+  Classification(this.lacv, this.name, this.hierarchy, {this.obsolete = false});
 
   bool get hasMarkings => markings != null;
+
+  /// Returns the best display phrase for this classification in [langTag],
+  /// falling back to [name] if there is no marking (or no matching phrase).
+  String displayName([String langTag = '']) {
+    final m = markings?.marking(langTag);
+    if (m != null) {
+      final phrase = m.phrase(MarkingCode.pageBottom, name);
+      if (phrase.isNotEmpty) return phrase;
+    }
+    return name;
+  }
+
+  /// Alias for [displayName], mirroring the C++ API.
+  String displayMarking([String langTag = '']) => displayName(langTag);
 
   void addRequiredCategory(CategoryGroup reqCats) {
     _reqCats.add(reqCats);
@@ -42,6 +57,16 @@ class Classification {
       if (!req.matches(label)) return false;
     }
     return true;
+  }
+
+  /// All categories referenced by this classification's required-category
+  /// rules, across all of its [CategoryGroup]s.
+  Set<Category> requiredCategories() {
+    final cats = <Category>{};
+    for (final req in _reqCats) {
+      cats.addAll(req.categories());
+    }
+    return cats;
   }
 
   void equivEncrypt(EquivClassification equiv) {

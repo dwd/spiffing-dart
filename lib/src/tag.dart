@@ -22,6 +22,20 @@ class Tag {
 
   bool get hasMarkings => markings != null;
 
+  /// Returns the best display phrase for this tag in [langTag], falling
+  /// back to [name] if there is no marking (or no matching phrase).
+  String displayName([String langTag = '']) {
+    final m = markings?.marking(langTag);
+    if (m != null) {
+      final phrase = m.phrase(MarkingCode.pageBottom, name);
+      if (phrase.isNotEmpty) return phrase;
+    }
+    return name;
+  }
+
+  /// All categories defined within this tag, in insertion order.
+  List<Category> categories() => _categories.values.toList();
+
   void addCategory(Category cat) {
     _categories[cat.lacv] = cat;
     tagSet.addCategory(this, cat);

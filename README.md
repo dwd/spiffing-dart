@@ -21,6 +21,24 @@ Given a parsed `Spif` (a SPIF policy document), this library can:
 * translate ("encrypt") a `Label` into an equivalent `Label` under a
   different (but related) policy.
 
+It also exposes a number of introspection/editing helpers useful for
+building UIs and label editors on top of a `Spif`:
+
+* `Spif.classifications()` / `Spif.tagSets()` enumerate a policy's
+  classifications (ordered by hierarchy) and tag sets; `TagSet.tags()` and
+  `Tag.categories()` enumerate their children in turn.
+* `Spif.defaultClassification()` / `Spif.hasDefaultClassification` give the
+  least-senior classification, used to initialise a new `Label` (see
+  `Label.forPolicy`).
+* `displayName([langTag])` (on `Classification`, `Tag`, `TagSet` and
+  `Category`) and `Spif.locales()` support building locale-aware pickers.
+* `Label.valid()`, `Label.canSetClassification(...)`,
+  `Label.canAddCategory(...)`, `Classification.requiredCategories()` and
+  `Label.missingCategoriesFor(...)` let an editor check/predict validity
+  and highlight unmet requirements before committing a change; `Label`
+  also gains `setClassification`/`setClassificationByLacv` and
+  `removeCategory` mutators to go with the existing `addCategory`.
+
 ## Usage
 
 ```dart
