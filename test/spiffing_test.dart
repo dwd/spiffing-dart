@@ -234,6 +234,24 @@ void main() {
       expect(luxury.requiredCategories().map((c) => c.name).toSet(),
           {'Sweet', 'Meaty', 'Chocolate'});
     });
+
+    test('excludesClassification reports the category\'s excludedClass rules',
+        () {
+      final chocolate = policy
+          .tagSetLookupByName('Taste Sensations')
+          .tags()
+          .firstWhere((t) => t.name == 'Flavour')
+          .categories()
+          .firstWhere((c) => c.name == 'Chocolate');
+      final commodity = policy.classificationLookupByName('Commodity');
+      final ambrosia = policy.classificationLookupByName('Ambrosia');
+      final freelyAvailable =
+          policy.classificationLookupByName('Freely Available');
+
+      expect(chocolate.excludesClassification(commodity), isTrue);
+      expect(chocolate.excludesClassification(ambrosia), isTrue);
+      expect(chocolate.excludesClassification(freelyAvailable), isFalse);
+    });
   });
 
   group('Label validity/mutation helpers', () {

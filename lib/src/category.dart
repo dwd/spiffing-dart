@@ -55,6 +55,16 @@ class Category implements Comparable<Category> {
     }
   }
 
+  /// Whether this category is excluded outright for [cls] (i.e. the SPIF's
+  /// `excludedClass` rule for this category names [cls]), regardless of
+  /// any other categories present on a label. Unlike [valid], this ignores
+  /// `requiredCategory`/`excludedCategory` rules, so callers can use it to
+  /// tell "excluded by classification" apart from "excluded by other
+  /// selected categories" (e.g. to decide whether to hide, rather than
+  /// merely disable, a category for the current classification).
+  bool excludesClassification(Classification cls) =>
+      _excludedClasses.contains(cls.lacv);
+
   void excludedCategoryData(CategoryData cd) {
     _excluded.add(cd);
   }
