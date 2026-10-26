@@ -70,17 +70,17 @@ class Spif {
         ? this.privilegeId = privilegeId
         : null;
     final securityPolicyId =
-        node.getElement('securityPolicyId', namespace: '*');
+        node.getElement('securityPolicyId', namespaceUri: '*');
     if (securityPolicyId != null) {
       final n = securityPolicyId.getAttribute('name');
       if (n != null) name = n;
       final id = securityPolicyId.getAttribute('id');
       if (id != null) policyId = id;
     }
-    final equivPolicies = node.getElement('equivalentPolicies', namespace: '*');
+    final equivPolicies = node.getElement('equivalentPolicies', namespaceUri: '*');
     if (equivPolicies != null) {
       for (final equivPolicy
-          in equivPolicies.findElements('equivalentPolicy', namespace: '*')) {
+          in equivPolicies.findElements('equivalentPolicy', namespaceUri: '*')) {
         final nameAttr = equivPolicy.getAttribute('name');
         if (nameAttr == null || nameAttr.isEmpty) {
           throw const SpifSyntaxError('Equivalent policy requires name');
@@ -91,7 +91,7 @@ class Spif {
         }
         _equivPolicies[nameAttr] = idAttr;
         for (final reqCat
-            in equivPolicy.findElements('requiredCategory', namespace: '*')) {
+            in equivPolicy.findElements('requiredCategory', namespaceUri: '*')) {
           _equivReqs
               .putIfAbsent(idAttr, () => [])
               .add(_parseCategoryGroup(reqCat));
@@ -99,10 +99,10 @@ class Spif {
       }
     }
     final securityClassifications =
-        node.getElement('securityClassifications', namespace: '*');
+        node.getElement('securityClassifications', namespaceUri: '*');
     if (securityClassifications != null) {
       for (final classn in securityClassifications
-          .findElements('securityClassification', namespace: '*')) {
+          .findElements('securityClassification', namespaceUri: '*')) {
         final c = _parseClassification(classn, _equivPolicies);
         if (_classifications.containsKey(c.lacv)) {
           throw SpifInvariantError('Duplicate classification ${c.name}');
@@ -115,11 +115,11 @@ class Spif {
       }
     }
     final securityCategoryTagSets =
-        node.getElement('securityCategoryTagSets', namespace: '*');
+        node.getElement('securityCategoryTagSets', namespaceUri: '*');
     if (securityCategoryTagSets != null) {
       var ordinal = 0;
       for (final tagSet in securityCategoryTagSets
-          .findElements('securityCategoryTagSet', namespace: '*')) {
+          .findElements('securityCategoryTagSet', namespaceUri: '*')) {
         final ts = _parseTagSet(tagSet, ordinal, _classNames, _equivPolicies);
         ordinal = _ordinalAfter;
         if (_tagSets.containsKey(ts.id)) {
@@ -157,7 +157,7 @@ class Spif {
     final ts = TagSet(idAttr ?? '', nameAttr ?? '');
     ts.markings = _parseMarkings(tagSet);
     for (final tag
-        in tagSet.findElements('securityCategoryTag', namespace: '*')) {
+        in tagSet.findElements('securityCategoryTag', namespaceUri: '*')) {
       final tagNameAttr = tag.getAttribute('name');
       if (tagNameAttr == null) {
         throw const SpifSyntaxError('securityCategoryTag has no name');
@@ -176,7 +176,7 @@ class Spif {
       final t = Tag(ts, tagType, t7enc, tagNameAttr);
       ts.addTag(t);
       t.markings = _parseMarkings(tag);
-      for (final cat in tag.findElements('tagCategory', namespace: '*')) {
+      for (final cat in tag.findElements('tagCategory', namespaceUri: '*')) {
         final lacvAttr = cat.getAttribute('lacv');
         if (lacvAttr == null) {
           throw const SpifSyntaxError('tagCategory has no lacv');
@@ -187,15 +187,15 @@ class Spif {
         _parseExcludedClass(cat, c, classNames);
         t.addCategory(c);
         for (final reqNode
-            in cat.findElements('requiredCategory', namespace: '*')) {
+            in cat.findElements('requiredCategory', namespaceUri: '*')) {
           c.required(_parseCategoryGroup(reqNode));
         }
         for (final excNode
-            in cat.findElements('excludedCategory', namespace: '*')) {
+            in cat.findElements('excludedCategory', namespaceUri: '*')) {
           c.excludedCategoryData(_parseOptionalCategoryData(excNode));
         }
         for (final equiv
-            in cat.findElements('equivalentSecCategoryTag', namespace: '*')) {
+            in cat.findElements('equivalentSecCategoryTag', namespaceUri: '*')) {
           c.encryptEquiv(_parseEquivCat(equiv, policies));
         }
         c.markings = _parseMarkings(cat);
@@ -210,7 +210,7 @@ class Spif {
     Category c,
     Map<String, Classification> classNames,
   ) {
-    for (final excClass in node.findElements('excludedClass', namespace: '*')) {
+    for (final excClass in node.findElements('excludedClass', namespaceUri: '*')) {
       final className = excClass.innerText;
       if (className.isEmpty) {
         throw const SpifSyntaxError('Empty excludedClass element');
@@ -234,11 +234,11 @@ class Spif {
     final hierarchy = int.parse(hierarchyAttr!);
     final cls = Classification(lacv, name, hierarchy);
     for (final reqCat
-        in classification.findElements('requiredCategory', namespace: '*')) {
+        in classification.findElements('requiredCategory', namespaceUri: '*')) {
       cls.addRequiredCategory(_parseCategoryGroup(reqCat));
     }
     for (final equivClass in classification
-        .findElements('equivalentClassification', namespace: '*')) {
+        .findElements('equivalentClassification', namespaceUri: '*')) {
       final equivNameAttr = equivClass.getAttribute('policyRef');
       if (equivNameAttr == null || equivNameAttr.isEmpty) {
         throw const SpifSyntaxError(
@@ -256,7 +256,7 @@ class Spif {
       }
       final equiv = EquivClassification(policyId, llacv);
       for (final reqCat
-          in equivClass.findElements('requiredCategory', namespace: '*')) {
+          in equivClass.findElements('requiredCategory', namespaceUri: '*')) {
         equiv.addRequiredCategory(_parseCategoryGroup(reqCat));
       }
       if (whenAttr == 'encrypt' || whenAttr == 'both') {
@@ -352,7 +352,7 @@ class Spif {
         opType = OperationType.onlyOne;
     }
     final group = CategoryGroup(opType);
-    for (final cd in node.findElements('categoryGroup', namespace: '*')) {
+    for (final cd in node.findElements('categoryGroup', namespaceUri: '*')) {
       group.addCategoryData(_parseOptionalCategoryData(cd));
     }
     return group;
@@ -366,10 +366,10 @@ class Spif {
       var found = false;
       var langTag = '';
       for (final qual
-          in holder.findElements('markingQualifier', namespace: '*')) {
-        for (final q in qual.findElements('qualifier', namespace: '*')) {
+          in holder.findElements('markingQualifier', namespaceUri: '*')) {
+        for (final q in qual.findElements('qualifier', namespaceUri: '*')) {
           final ltAttr = q.getAttribute('lang',
-                  namespace: 'http://www.w3.org/XML/1998/namespace') ??
+                  namespaceUri: 'http://www.w3.org/XML/1998/namespace') ??
               q.getAttribute('xml:lang');
           if (ltAttr != null) {
             final tag = ltAttr;
@@ -412,9 +412,9 @@ class Spif {
         }
         // Second pass; backfill defaults.
         if (found && ptr != null) {
-          for (final q in qual.findElements('qualifier', namespace: '*')) {
+          for (final q in qual.findElements('qualifier', namespaceUri: '*')) {
             final ltAttr = q.getAttribute('lang',
-                    namespace: 'http://www.w3.org/XML/1998/namespace') ??
+                    namespaceUri: 'http://www.w3.org/XML/1998/namespace') ??
                 q.getAttribute('xml:lang');
             if (ltAttr != null) continue;
             final qcodeAttr = q.getAttribute('qualifierCode');
@@ -432,9 +432,9 @@ class Spif {
           }
         }
       }
-      for (final data in holder.findElements('markingData', namespace: '*')) {
+      for (final data in holder.findElements('markingData', namespaceUri: '*')) {
         final ltAttr = data.getAttribute('lang',
-                namespace: 'http://www.w3.org/XML/1998/namespace') ??
+                namespaceUri: 'http://www.w3.org/XML/1998/namespace') ??
             data.getAttribute('xml:lang');
         if (ltAttr != null) {
           final tag = ltAttr;
@@ -465,7 +465,7 @@ class Spif {
         ptr ??= Marking(langTag);
         var loc = 0;
         var locSet = false;
-        for (final code in data.findElements('code', namespace: '*')) {
+        for (final code in data.findElements('code', namespaceUri: '*')) {
           switch (code.innerText) {
             case 'noMarkingDisplay':
               loc |= MarkingCode.noMarkingDisplay;
