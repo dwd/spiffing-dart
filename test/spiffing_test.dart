@@ -326,4 +326,122 @@ void main() {
       expect(label.hasCategory(sweet), isFalse);
     });
   });
+
+  group('NATO (ADatP-4774)', () {
+    late Site site;
+    late Spif policy;
+
+    setUp(() {
+      site = Site();
+      policy = site.load(_readTestData('nato-4774-policy.xml'));
+    });
+
+    test('classificationLookupByName/categoryLookupByName are case-insensitive',
+        () {
+      final canonical = policy.classificationLookupByName('UNCLASSIFIED');
+      expect(policy.classificationLookupByName('unclassified'), same(canonical));
+      expect(policy.classificationLookupByName('Unclassified'), same(canonical));
+      expect(() => policy.classificationLookupByName('NOT A CLASSIFICATION'),
+          throwsA(isA<SpifRefError>()));
+
+      final context = policy.tagSetLookupByName('Context');
+      final nato = context.categoryLookupByName(TagType.permissive, 'NATO');
+      expect(context.categoryLookupByName(TagType.permissive, 'nato'),
+          same(nato));
+      expect(context.categoryLookupByName(TagType.permissive, 'NaTo'),
+          same(nato));
+    });
+
+    test('parses and round-trips ADatP-4774 confidentiality metadata', () {
+      final label = Label.parse(
+          _readTestData('nato-4774-17-1.nato'), Format.nato);
+      label.creationDateTime = '2026-01-01T00:00:00Z';
+      label.reviewDateTime = '2027-01-01T00:00:00Z';
+      label.originatorID = 'TEST-ORIGINATOR';
+      label.privacyMark = 'TEST-PRIVACY-MARK';
+
+      final written = label.write(Format.nato);
+      final reparsed = Label.parse(written, Format.nato);
+
+      expect(reparsed.creationDateTime, '2026-01-01T00:00:00Z');
+      expect(reparsed.reviewDateTime, '2027-01-01T00:00:00Z');
+      expect(reparsed.originatorID, 'TEST-ORIGINATOR');
+      expect(reparsed.privacyMark, 'TEST-PRIVACY-MARK');
+    });
+
+    test('fabricates CreationDateTime/ReviewDateTime/PrivacyMark when unset',
+        () {
+      final label = Label.parse(
+          _readTestData('nato-4774-17-1.nato'), Format.nato);
+      final written = label.write(Format.nato);
+      final reparsed = Label.parse(written, Format.nato);
+
+      expect(reparsed.creationDateTime, isNotEmpty);
+      expect(reparsed.reviewDateTime, isNotEmpty);
+      expect(reparsed.privacyMark, isEmpty);
+      expect(reparsed.originatorID, isEmpty);
+      expect(written, isNot(contains('OriginatorID')));
+    });
+
+    test('writes Category/@URI on NATO XML output', () {
+      final label = Label.parse(
+          _readTestData('nato-4774-17-1.nato'), Format.nato);
+      final written = label.write(Format.nato);
+      expect(written, contains('URI="urn:oid:1.3.26.1.4.4"'));
+    });
+
+    test('accepts alternative/metadata/legacy NATO label root elements', () {
+      final original = _readTestData('nato-4774-17-1.nato');
+      for (final rootName in [
+        'alternativeConfidentialityLabel',
+        'metadataConfidentialityLabel',
+        'ConfidentialityLabel',
+      ]) {
+        final variant = original
+            .replaceFirst('originatorConfidentialityLabel', rootName)
+            .replaceAll('</originatorConfidentialityLabel>', '</$rootName>');
+        final label = Label.parse(variant, Format.nato);
+        expect(label.classification.name, 'UNCLASSIFIED');
+      }
+    });
+
+    test('rejects an unrecognised NATO label root element', () {
+      final variant = _readTestData('nato-4774-17-1.nato')
+          .replaceFirst('originatorConfidentialityLabel', 'bogusLabel')
+          .replaceAll(
+              '</originatorConfidentialityLabel>', '</bogusLabel>');
+      expect(() => Label.parse(variant, Format.nato),
+          throwsA(isA<LabelError>()));
+    });
+
+    test('rejects Category children with IntegerValue or BitStringValue', () {
+      const withInteger = '''
+<originatorConfidentialityLabel xmlns="urn:nato:stanag:4774:confidentialitymetadatalabel:1:0">
+<ConfidentialityInformation>
+<PolicyIdentifier URI="urn:oid:1.3.26.1.3.1">NATO</PolicyIdentifier>
+<Classification>UNCLASSIFIED</Classification>
+<Category TagName="Context" Type="PERMISSIVE">
+<IntegerValue>1</IntegerValue>
+</Category>
+</ConfidentialityInformation>
+</originatorConfidentialityLabel>
+''';
+      expect(() => Label.parse(withInteger, Format.nato),
+          throwsA(isA<LabelError>()));
+
+      const withBitString = '''
+<originatorConfidentialityLabel xmlns="urn:nato:stanag:4774:confidentialitymetadatalabel:1:0">
+<ConfidentialityInformation>
+<PolicyIdentifier URI="urn:oid:1.3.26.1.3.1">NATO</PolicyIdentifier>
+<Classification>UNCLASSIFIED</Classification>
+<Category TagName="Context" Type="PERMISSIVE">
+<BitStringValue>10</BitStringValue>
+</Category>
+</ConfidentialityInformation>
+</originatorConfidentialityLabel>
+''';
+      expect(() => Label.parse(withBitString, Format.nato),
+          throwsA(isA<LabelError>()));
+    });
+  });
 }

@@ -80,7 +80,7 @@ class TagSet {
     } else if (t == TagType.enumeratedRestrictive) {
       t = TagType.restrictive;
     }
-    _catNames[_TypeNameKey(t, cat.name)] = cat;
+    _catNames[_TypeNameKey(t, cat.name.toLowerCase())] = cat;
   }
 
   Category categoryLookup(TagType type, Lacv lacv) {
@@ -92,7 +92,7 @@ class TagSet {
   }
 
   Category categoryLookupByName(TagType type, String name) {
-    final cat = _catNames[_TypeNameKey(type, name)];
+    final cat = _catNames[_TypeNameKey(type, name.toLowerCase())];
     if (cat == null) {
       throw SpifRefError('Cannot find the tagType/name: $name');
     }

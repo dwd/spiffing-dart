@@ -12,6 +12,18 @@ import 'nato_categories.dart';
 import 'site.dart';
 import 'spif.dart';
 
+/// Produces a UTC ISO-8601 timestamp (e.g. "2026-12-11T13:37:00Z") suitable
+/// for CreationDateTime/ReviewDateTime, used when NATO XML output needs to
+/// emit one of these ADatP-4774-required elements but the caller never set
+/// one explicitly.
+String _natoCurrentDateTime() {
+  final now = DateTime.now().toUtc();
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${now.year.toString().padLeft(4, '0')}-${two(now.month)}-'
+      '${two(now.day)}T${two(now.hour)}:${two(now.minute)}:'
+      '${two(now.second)}Z';
+}
+
 /// A security clearance: a policy id, a set of allowed classifications,
 /// and a set of categories, as defined by a [Spif].
 ///
@@ -21,6 +33,16 @@ class Clearance {
   String policyId = '';
   final Set<int> _classList = <int>{};
   final Set<Category> _cats = SplayTreeSet<Category>();
+
+  /// ADatP-4774 confidentiality metadata. These are only read/written by
+  /// the NATO (ADatP-4774) XML format (see [_parseXmlNato]/[_writeXmlNato]);
+  /// other formats (debug XML, BER/DER) neither read nor write them, so a
+  /// clearance round-tripped through those formats will silently lose this
+  /// metadata.
+  String creationDateTime = '';
+  String reviewDateTime = '';
+  String originatorID = '';
+  String privacyMark = '';
 
   Clearance._();
 
@@ -216,6 +238,16 @@ class Clearance {
         _classList.add(classn.lacv);
       }
     }
+    // ADatP-4774 confidentiality metadata (see the field docs above for the
+    // limitations of this support, e.g. no SuccessionHandling).
+    final creation = root.getElement('CreationDateTime');
+    if (creation != null) creationDateTime = creation.innerText;
+    final review = root.getElement('ReviewDateTime');
+    if (review != null) reviewDateTime = review.innerText;
+    final originator = root.getElement('OriginatorID');
+    if (originator != null) originatorID = originator.innerText;
+    final privacy = root.getElement('PrivacyMark');
+    if (privacy != null) privacyMark = privacy.innerText;
     for (final tag in root.findElements('Category')) {
       final typeAttr = tag.getAttribute('Type');
       if (typeAttr == null) throw const ClearanceError('tag without Type');
@@ -232,6 +264,16 @@ class Clearance {
         throw const ClearanceError('Category without TagName');
       }
       final tagSet = _policy!.tagSetLookupByName(tagNameAttr);
+      // The base schema technically permits IntegerValue/BitStringValue as
+      // Category children (a substitution-group artifact), but the spec
+      // text says only GenericValue is valid; diagnose them explicitly
+      // instead of silently ignoring them.
+      if (tag.getElement('IntegerValue') != null) {
+        throw const ClearanceError('Category contains disallowed IntegerValue');
+      }
+      if (tag.getElement('BitStringValue') != null) {
+        throw const ClearanceError('Category contains disallowed BitStringValue');
+      }
       for (final valTag in tag.findElements('GenericValue')) {
         final cat = tagSet.categoryLookupByName(type, valTag.innerText);
         addCategory(cat);
@@ -318,6 +360,24 @@ class Clearance {
               attributes: {'xmlns': slab}, nest: cls.name);
         }
       });
+      // ADatP-4774 confidentiality metadata. CreationDateTime and
+      // PrivacyMark are mandatory per the spec, so if the caller never set
+      // them we fabricate values here (a current timestamp, and an empty
+      // PrivacyMark) rather than omit the elements. ReviewDateTime is only
+      // optional if SuccessionHandling is present, which this library does
+      // not support, so we always emit it too, defaulting to the creation
+      // time when unset. OriginatorID is only strongly recommended, so it
+      // is omitted unless the caller set it.
+      final creationValue =
+          creationDateTime.isEmpty ? _natoCurrentDateTime() : creationDateTime;
+      builder.element('CreationDateTime', nest: creationValue);
+      final reviewValue =
+          reviewDateTime.isEmpty ? creationValue : reviewDateTime;
+      builder.element('ReviewDateTime', nest: reviewValue);
+      if (originatorID.isNotEmpty) {
+        builder.element('OriginatorID', nest: originatorID);
+      }
+      builder.element('PrivacyMark', nest: privacyMark);
       String tagsetId = '';
       TagType? tagType;
       for (final cat in _cats) {
@@ -340,6 +400,7 @@ class Clearance {
           builder.element('Category', attributes: {
             'xmlns': slab,
             'Type': p,
+            'URI': 'urn:oid:${cat.tag.tagSet.id}',
             'TagName': cat.tag.tagSet.name,
           }, nest: () {
             for (final c2 in _cats.where((c) =>

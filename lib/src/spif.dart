@@ -108,10 +108,10 @@ class Spif {
           throw SpifInvariantError('Duplicate classification ${c.name}');
         }
         _classifications[c.lacv] = c;
-        if (_classNames.containsKey(c.name)) {
+        if (_classNames.containsKey(c.name.toLowerCase())) {
           throw SpifInvariantError('Duplicate classification name ${c.name}');
         }
-        _classNames[c.name] = c;
+        _classNames[c.name.toLowerCase()] = c;
       }
     }
     final securityCategoryTagSets =
@@ -215,7 +215,7 @@ class Spif {
       if (className.isEmpty) {
         throw const SpifSyntaxError('Empty excludedClass element');
       }
-      final cls = classNames[className];
+      final cls = classNames[className.toLowerCase()];
       if (cls == null) {
         throw const SpifRefError('Unknown classification in exclusion');
       }
@@ -586,7 +586,7 @@ class Spif {
   }
 
   Classification classificationLookupByName(String cls) {
-    final c = _classNames[cls];
+    final c = _classNames[cls.toLowerCase()];
     if (c == null) throw const SpifRefError('Unknown classification');
     return c;
   }
